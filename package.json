@@ -1,0 +1,15 @@
+{
+  "name": "geckosentinel-mcp-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GeckoSentinel MCP: Grounded Solana Token Due-Diligence, New-Pool Scout & Guardrailed Swap Agent powered by CoinGecko API and Solana RPC.",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test tests/unit/*.test.js tests/integration/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

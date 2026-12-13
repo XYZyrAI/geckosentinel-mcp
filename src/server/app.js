@@ -1,0 +1,104 @@
+/**
+ * HTTP Server & MCP Router for GeckoSentinel MCP Agent.
+ */
+
+import http from "node:http";
+import {
+  explainTokenMove,
+  runNewPoolScout,
+  runTokenDueDiligence,
+  runTradePriceGuardAndSwap,
+} from "../agent/orchestrator.js";
+import { handleMcpRpc } from "../mcp/server.js";
+import { COINGECKO_ATTRIBUTION, CoinGeckoClient } from "../proxy/coingeckoClient.js";
+import { JupiterClient } from "../solana/jupiterClient.js";
+import { SolanaRpcClient } from "../solana/rpcClient.js";
+import { renderAgentConsoleHtml } from "../web/consoleUi.js";
+
+function sendJson(res, statusCode, payload) {
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(payload, null, 2));
+}
+
+function sendHtml(res, statusCode, html) {
+  res.writeHead(statusCode, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  return raw ? JSON.parse(raw) : {};
+}
+
+export function createAgentAppHandler({
+  coingecko = new CoinGeckoClient(),
+  solanaRpc = new SolanaRpcClient(),
+  jupiter = new JupiterClient(),
+} = {}) {
+  const deps = { coingecko, solanaRpc, jupiter };
+
+  return async function handleRequest(req, res) {
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const pathname = url.pathname;
+
+    try {
+      if (req.method === "GET" && pathname === "/") {
+        return sendHtml(res, 200, renderAgentConsoleHtml());
+      }
+
+      if (req.method === "GET" && pathname === "/api/health") {
+        return sendJson(res, 200, {
+          ok: true,
+          coingeckoMode: coingecko.mode,
+          attribution: COINGECKO_ATTRIBUTION,
+        });
+      }
+
+      if (req.method === "POST" && pathname === "/mcp") {
+        const body = await readJsonBody(req);
+        const rpcRes = await handleMcpRpc(body, deps);
+        return sendJson(res, 200, rpcRes);
+      }
+
+      if (req.method === "GET" && pathname === "/api/due-diligence") {
+        const mint = (url.searchParams.get("mint") || "").trim();
+        const result = await runTokenDueDiligence({ mint, ...deps });
+        return sendJson(res, 200, result);
+      }
+
+      if (req.method === "GET" && pathname === "/api/scout") {
+        const minReserveUsd = Number(url.searchParams.get("minReserveUsd") || 25_000);
+        const result = await runNewPoolScout({ minReserveUsd, ...deps });
+        return sendJson(res, 200, result);
+      }
+
+      if (req.method === "GET" && pathname === "/api/explain-move") {
+        const mint = (url.searchParams.get("mint") || "").trim();
+        const result = await explainTokenMove({ mint, ...deps });
+        return sendJson(res, 200, result);
+      }
+
+      if (req.method === "POST" && pathname === "/api/trade-guard") {
+        const body = await readJsonBody(req);
+        const result = await runTradePriceGuardAndSwap({ ...body, ...deps });
+        return sendJson(res, result.guard.allowed ? 200 : 422, result);
+      }
+
+      return sendJson(res, 404, { error: "Not found" });
+    } catch (err) {
+      const msg = err.message || "Request error";
+      const code = msg.includes("Invalid Solana") ? 400 : 502;
+      return sendJson(res, code, { error: msg });
+    }
+  };
+}
+
+export function createAgentServer(deps = {}) {
+  return http.createServer(createAgentAppHandler(deps));
+}
