@@ -12,6 +12,10 @@ GeckoSentinel MCP is an autonomous, non-custodial Solana research and trade-safe
 
 ![Trade Price-Check Guardrail](./assets/trade-guard.png)
 
+![Solana New-Pool Safety Scout](./assets/new-pool-scout.png)
+
+![MCP JSON-RPC 2.0 Console](./assets/mcp-console.png)
+
 ## How CoinGecko API Is Used
 
 All CoinGecko requests flow through the server-side caching proxy (`src/proxy/coingeckoClient.js`) so API keys never reach browser clients:
