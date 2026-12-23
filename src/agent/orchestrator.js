@@ -164,18 +164,24 @@ export async function runTradePriceGuardAndSwap({
     throw new Error("Valid Solana inputMint and outputMint are required");
   }
 
+  const feeInfo =
+    typeof jupiter.resolveFee === "function"
+      ? await jupiter.resolveFee({ inputMint, outputMint })
+      : { platformFeeBps: 0, feeAccount: null, feeMint: null, configuredBps: 0, status: "unconfigured" };
+
   const trace = [];
   const [priceMap, outPoolsRaw, outOnchain, quote] = await Promise.all([
     coingecko.getSimpleSolanaTokenPrices([inputMint, outputMint]),
     coingecko.getSolanaTokenPools(outputMint),
     solanaRpc.inspectMint(outputMint).catch(() => null),
-    jupiter.getQuote({ inputMint, outputMint, amountAtomic, slippageBps }),
+    jupiter.getQuote({ inputMint, outputMint, amountAtomic, slippageBps, feeInfo }),
   ]);
 
   trace.push({ step: "coingecko_reference_prices", inputMint, outputMint });
   trace.push({ step: "solana_rpc_target_mint_check", outputMint });
   trace.push({ step: "jupiter_quote", inAmount: quote.inAmount, outAmount: quote.outAmount });
 
+  const appliedFeeBps = Number(quote?.platformFee?.feeBps || 0);
   const inPriceUsd = num(priceMap?.[inputMint]?.usd || priceMap?.[inputMint.toLowerCase()]?.usd);
   const outPriceUsd = num(priceMap?.[outputMint]?.usd || priceMap?.[outputMint.toLowerCase()]?.usd);
 
@@ -193,6 +199,7 @@ export async function runTradePriceGuardAndSwap({
     quotePriceUsd,
     coingeckoPriceUsd: outPriceUsd,
     poolReserveUsd: topReserveUsd,
+    platformFeeBps: appliedFeeBps,
     solanaOnchain: outOnchain,
     policy,
   });
@@ -202,6 +209,7 @@ export async function runTradePriceGuardAndSwap({
     const swapRes = await jupiter.buildSwapTransaction({
       quoteResponse: quote,
       userPublicKey,
+      feeAccount: feeInfo.status === "active" && appliedFeeBps > 0 ? feeInfo.feeAccount : null,
     });
     swapTransaction = swapRes.swapTransaction || null;
     trace.push({ step: "jupiter_build_unsigned_swap_tx", userPublicKey });
@@ -209,6 +217,13 @@ export async function runTradePriceGuardAndSwap({
 
   return {
     guard,
+    referralFee: {
+      status: feeInfo.status,
+      configuredBps: feeInfo.configuredBps,
+      feeBpsApplied: appliedFeeBps,
+      feeAccount: feeInfo.status === "active" ? feeInfo.feeAccount : null,
+      feeMint: feeInfo.feeMint,
+    },
     quoteSummary: {
       inputUiAmount: inUi,
       outputUiAmount: outUi,

@@ -60,8 +60,17 @@ function makeDeps() {
       }),
     },
     jupiter: {
+      baseUrl: "https://api.jup.ag/swap/v1",
       getQuote: async () => ({ inAmount: "100000000", outAmount: "99500000" }),
       buildSwapTransaction: async () => ({ swapTransaction: "UNSIGNED_TX" }),
+    },
+    referralChecker: {
+      getStatus: async () => ({
+        checkedAt: "2026-12-23T17:00:00Z",
+        wallet: "86eGFadh1MvmiGLSnGCHarEE7MxANL3ezcEHJgGPE5HW",
+        router: { configuredBps: 15, activeMints: {}, missingMints: [], ready: false, accounts: {} },
+        plugin: { configuredBps: 50, netIntegratorBps: 40, ready: false, referralActive: false, referralAccount: null },
+      }),
     },
   };
 }
@@ -72,7 +81,15 @@ test("Agent HTTP endpoints serve UI, due-diligence, scout, move explanation, tra
   const ui = await invoke(handler, "GET", "/");
   assert.equal(ui.statusCode, 200);
   assert.ok(ui.body.includes("https://www.coingecko.com/en/api"));
+  assert.ok(ui.body.includes("https://plugin.jup.ag/plugin-v1.js"));
+  assert.ok(ui.body.includes('data-theme="dark"'));
+  assert.ok(ui.body.includes("themeToggleBtn"));
+  assert.equal(ui.body.includes("prefers-color-scheme"), false);
   assert.ok(!ui.body.includes("COINGECKO_PRO_API_KEY"));
+
+  const refCfg = await invoke(handler, "GET", "/api/referral-config");
+  assert.equal(refCfg.statusCode, 200);
+  assert.equal(JSON.parse(refCfg.body).router.ready, false);
 
   const dd = await invoke(handler, "GET", `/api/due-diligence?mint=${JUP_MINT}`);
   assert.equal(dd.statusCode, 200);

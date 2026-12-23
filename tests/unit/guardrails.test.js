@@ -44,6 +44,21 @@ test("evaluateTradeGuardrails enforces price gap, trade cap, reserve floor, and 
   });
   assert.equal(blockedMint.allowed, false);
   assert.equal(blockedMint.reasons.length, 2);
+
+  // Disclosed 15 bps referral fee should prevent false-positive BLOCK at 160 bps raw spread
+  const feeAdjustedAllow = evaluateTradeGuardrails({
+    tradeUsd: 100,
+    slippageBps: 50,
+    quotePriceUsd: 1.016, // 160 bps raw gap
+    coingeckoPriceUsd: 1.0,
+    poolReserveUsd: 120_000,
+    platformFeeBps: 15,
+    solanaOnchain: { mintAuthorityRevoked: true, top10ConcentrationPct: 35 },
+  });
+  assert.equal(feeAdjustedAllow.allowed, true);
+  assert.equal(feeAdjustedAllow.rawPriceGapBps, 160);
+  assert.equal(feeAdjustedAllow.feeAdjustedPriceGapBps, 145);
+  assert.equal(feeAdjustedAllow.platformFeeBps, 15);
 });
 
 test("screenNewPoolSafety & SPL Mint parser flag mutable authorities and thin liquidity", () => {

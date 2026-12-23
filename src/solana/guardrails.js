@@ -18,11 +18,13 @@ export function evaluateTradeGuardrails({
   quotePriceUsd,
   coingeckoPriceUsd,
   poolReserveUsd,
+  platformFeeBps = 0,
   solanaOnchain = null,
   policy = DEFAULT_POLICY,
 }) {
   const reasons = [];
   const p = { ...DEFAULT_POLICY, ...policy };
+  const feeBps = Math.max(0, Number(platformFeeBps) || 0);
 
   if (!(tradeUsd > 0)) {
     reasons.push("tradeUsd must be greater than 0");
@@ -41,13 +43,15 @@ export function evaluateTradeGuardrails({
   }
 
   let priceGapBps = null;
+  let feeAdjustedPriceGapBps = null;
   if (quotePriceUsd > 0 && coingeckoPriceUsd > 0) {
     priceGapBps = Math.round(
       (Math.abs(quotePriceUsd - coingeckoPriceUsd) / coingeckoPriceUsd) * 10_000
     );
-    if (priceGapBps > p.maxPriceGapBps) {
+    feeAdjustedPriceGapBps = feeBps > 0 ? Math.max(0, priceGapBps - feeBps) : priceGapBps;
+    if (feeAdjustedPriceGapBps > p.maxPriceGapBps) {
       reasons.push(
-        `Execution vs CoinGecko price gap (${priceGapBps} bps) exceeds maxPriceGapBps ${p.maxPriceGapBps} bps`
+        `Execution vs CoinGecko price gap (${feeAdjustedPriceGapBps} bps excl. ${feeBps} bps fee, ${priceGapBps} bps raw) exceeds maxPriceGapBps ${p.maxPriceGapBps} bps`
       );
     }
   } else {
@@ -72,6 +76,9 @@ export function evaluateTradeGuardrails({
     allowed: reasons.length === 0,
     decision: reasons.length === 0 ? "ALLOW" : "BLOCK",
     priceGapBps,
+    rawPriceGapBps: priceGapBps,
+    feeAdjustedPriceGapBps,
+    platformFeeBps: feeBps,
     reasons,
     policy: p,
   };

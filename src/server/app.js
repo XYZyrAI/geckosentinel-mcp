@@ -12,6 +12,7 @@ import {
 import { handleMcpRpc } from "../mcp/server.js";
 import { COINGECKO_ATTRIBUTION, CoinGeckoClient } from "../proxy/coingeckoClient.js";
 import { JupiterClient } from "../solana/jupiterClient.js";
+import { createReferralReadinessChecker, loadReferralSettings } from "../solana/referralConfig.js";
 import { SolanaRpcClient } from "../solana/rpcClient.js";
 import { renderAgentConsoleHtml } from "../web/consoleUi.js";
 
@@ -39,7 +40,8 @@ async function readJsonBody(req) {
 export function createAgentAppHandler({
   coingecko = new CoinGeckoClient(),
   solanaRpc = new SolanaRpcClient(),
-  jupiter = new JupiterClient(),
+  referralChecker = createReferralReadinessChecker({ settings: loadReferralSettings(process.env) }),
+  jupiter = new JupiterClient({ referralChecker }),
 } = {}) {
   const deps = { coingecko, solanaRpc, jupiter };
 
@@ -56,8 +58,13 @@ export function createAgentAppHandler({
         return sendJson(res, 200, {
           ok: true,
           coingeckoMode: coingecko.mode,
+          jupiterApiBase: jupiter.baseUrl,
           attribution: COINGECKO_ATTRIBUTION,
         });
+      }
+
+      if (req.method === "GET" && pathname === "/api/referral-config") {
+        return sendJson(res, 200, await referralChecker.getStatus());
       }
 
       if (req.method === "POST" && pathname === "/mcp") {
