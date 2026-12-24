@@ -51,6 +51,9 @@ export function renderAgentConsoleHtml() {
     .muted { color:var(--muted); font-size:13px; }
     .fee-pill { display:inline-block; margin-top:10px; padding:5px 10px; border-radius:6px; background:var(--surface); border:1px solid var(--border); font-size:12px; color:var(--muted); }
     .plugin-host { margin-top:12px; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--surface); }
+    .app-footer { max-width:1160px; margin:0 auto 28px; padding:14px 24px 0; border-top:1px solid var(--border); font-size:12px; color:var(--muted); }
+    .app-footer a { color:var(--accent); text-decoration:none; font-weight:600; }
+    .app-footer a:hover { text-decoration:underline; }
   </style>
 </head>
 <body>
@@ -128,6 +131,10 @@ export function renderAgentConsoleHtml() {
       </div>
     </section>
   </main>
+
+  <footer class="app-footer" data-partner="coinstats">
+    <span>Optional multi-chain tracking (watch-only public addresses only — never share seed phrases): <a href="https://coinstats.app/r/partner/?utm_source=CoinStatsAffiliate&amp;utm_medium=aff&amp;utm_campaign=inf&amp;utm_id=CoinStatsAffiliate&amp;fpr=xyzyrai-35ccf9" target="_blank" rel="noopener noreferrer sponsored">CoinStats</a> (affiliate link — free tier available) · Free Solana-only: <a href="https://jup.ag/portfolio" target="_blank" rel="noopener noreferrer">Jupiter Portfolio</a></span>
+  </footer>
 
   <script>
     (function initTheme() {
