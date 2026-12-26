@@ -14,7 +14,14 @@ import { COINGECKO_ATTRIBUTION, CoinGeckoClient } from "../proxy/coingeckoClient
 import { JupiterClient } from "../solana/jupiterClient.js";
 import { createReferralReadinessChecker, loadReferralSettings } from "../solana/referralConfig.js";
 import { SolanaRpcClient } from "../solana/rpcClient.js";
+import {
+  renderLlmsFullTxt,
+  renderLlmsTxt,
+  renderRobotsTxt,
+  renderSitemapXml,
+} from "../web/aeoAssets.js";
 import { renderAgentConsoleHtml } from "../web/consoleUi.js";
+import { createAttributionTracker } from "./attribution.js";
 
 function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, {
@@ -27,6 +34,14 @@ function sendJson(res, statusCode, payload) {
 function sendHtml(res, statusCode, html) {
   res.writeHead(statusCode, { "Content-Type": "text/html; charset=utf-8" });
   res.end(html);
+}
+
+function sendRaw(res, statusCode, contentType, body, cacheControl = "public, max-age=3600") {
+  res.writeHead(statusCode, {
+    "Content-Type": contentType,
+    "Cache-Control": cacheControl,
+  });
+  res.end(body);
 }
 
 async function readJsonBody(req) {
@@ -42,6 +57,7 @@ export function createAgentAppHandler({
   solanaRpc = new SolanaRpcClient(),
   referralChecker = createReferralReadinessChecker({ settings: loadReferralSettings(process.env) }),
   jupiter = new JupiterClient({ referralChecker }),
+  attribution = createAttributionTracker(),
 } = {}) {
   const deps = { coingecko, solanaRpc, jupiter };
 
@@ -52,6 +68,34 @@ export function createAgentAppHandler({
     try {
       if (req.method === "GET" && pathname === "/") {
         return sendHtml(res, 200, renderAgentConsoleHtml());
+      }
+
+      if (req.method === "GET" && pathname === "/robots.txt") {
+        return sendRaw(res, 200, "text/plain; charset=utf-8", renderRobotsTxt());
+      }
+
+      if (req.method === "GET" && pathname === "/llms.txt") {
+        return sendRaw(res, 200, "text/markdown; charset=utf-8", renderLlmsTxt());
+      }
+
+      if (req.method === "GET" && pathname === "/llms-full.txt") {
+        return sendRaw(res, 200, "text/markdown; charset=utf-8", renderLlmsFullTxt());
+      }
+
+      if (req.method === "GET" && pathname === "/sitemap.xml") {
+        return sendRaw(res, 200, "application/xml; charset=utf-8", renderSitemapXml());
+      }
+
+      if ((req.method === "GET" || req.method === "HEAD") && pathname === "/go/coinstats") {
+        return attribution.handleCoinStatsRedirect(req, res, url);
+      }
+
+      if (req.method === "POST" && pathname === "/api/telemetry/event") {
+        return await attribution.handleTelemetryEvent(req, res);
+      }
+
+      if (req.method === "GET" && pathname === "/api/telemetry/summary") {
+        return attribution.handleTelemetrySummary(req, res);
       }
 
       if (req.method === "GET" && pathname === "/api/health") {
@@ -94,6 +138,31 @@ export function createAgentAppHandler({
       if (req.method === "POST" && pathname === "/api/trade-guard") {
         const body = await readJsonBody(req);
         const result = await runTradePriceGuardAndSwap({ ...body, ...deps });
+        const ua = req.headers?.["user-agent"];
+        const srcHeader = req.headers?.["x-attribution-source"];
+        const utmSource = srcHeader || url.searchParams.get("utm_source") || body?.utm_source || null;
+        const utmMedium = url.searchParams.get("utm_medium") || body?.utm_medium || null;
+        const utmCampaign = url.searchParams.get("utm_campaign") || body?.utm_campaign || null;
+        attribution.recordTelemetryEvent({
+          event: "swap_quote",
+          userAgent: ua,
+          slot: "server-trade-guard",
+          utm_source: utmSource,
+          utm_medium: utmMedium,
+          utm_campaign: utmCampaign,
+          path: "/api/trade-guard",
+        });
+        if (result?.swapTransaction) {
+          attribution.recordTelemetryEvent({
+            event: "swap_tx_built",
+            userAgent: ua,
+            slot: "server-trade-guard",
+            utm_source: utmSource,
+            utm_medium: utmMedium,
+            utm_campaign: utmCampaign,
+            path: "/api/trade-guard",
+          });
+        }
         return sendJson(res, result.guard.allowed ? 200 : 422, result);
       }
 
